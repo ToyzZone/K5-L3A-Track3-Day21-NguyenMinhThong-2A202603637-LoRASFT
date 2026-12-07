@@ -1,0 +1,12 @@
+{
+ "tasks": {
+  "dev/sql": 60,
+  "dev/tool": 60,
+  "train/sql": 360,
+  "train/tool": 360
+ },
+ "trajectories": 1058,
+ "trajectories_on_dev_task_ids": 0,
+ "dev_tool_requests_also_in_train": "0/60",
+ "dev_sql_requests_also_in_train": "0/60"
+}
