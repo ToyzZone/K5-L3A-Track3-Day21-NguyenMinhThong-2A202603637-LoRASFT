@@ -1,0 +1,4 @@
+plain  loss 0.996202  38.2s
+shared loss 0.996201  19.2s  (prefix 883 tokens)
+gradient: cosine 1.000000 · relative difference 1.91e-05 · norm 15.7436
+OK: same loss, same gradient

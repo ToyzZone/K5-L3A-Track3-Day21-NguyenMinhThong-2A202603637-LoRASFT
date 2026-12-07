@@ -158,7 +158,7 @@ if a.selfcheck:
     t = time.time(); l1 = backward_plain(model, rows); g1 = grads(model).clone(); t1 = time.time() - t
     model.zero_grad()
     t = time.time(); l2 = backward_shared(model, rows); g2 = grads(model); t2 = time.time() - t
-    cos = F.cosine_similarity(g1, g2, dim=0).item()
+    cos = F.cosine_similarity(g1.double(), g2.double(), dim=0).item()   # fp32 sums over 10M values drift past 1
     rel = ((g1 - g2).norm() / g1.norm()).item()
     print(f"plain  loss {l1:.6f}  {t1:.1f}s\nshared loss {l2:.6f}  {t2:.1f}s  (prefix {common_prefix(rows)} tokens)\n"
           f"gradient: cosine {cos:.6f} · relative difference {rel:.2e} · norm {g1.norm():.4f}")

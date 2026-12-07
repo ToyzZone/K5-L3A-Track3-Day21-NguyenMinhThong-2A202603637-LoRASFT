@@ -12,7 +12,7 @@ Trong dòng được audit (task A-0002, quyết định thứ 3) chỉ 37 / 119
 Config: r = 16, α = 32, target `all-linear`, lr 2e-4, 1 epoch (130 step, batch hiệu dụng 8), 10 092 544 tham số train · rows: 1040 · thời gian: 146.9 phút.
 Dữ liệu: 1058 trajectory → 782 sau khi lọc verdict → 727 sau khử trùng → 1040 dòng (mỗi quyết định một dòng); 3.08% token mang loss. Split theo `task_id`: 360 task train + 60 task dev mỗi contract, không trajectory nào thuộc task dev và 0/60 câu hỏi dev trùng với train (`results/heldout_check.json`).
 Loss trung bình 5 step đầu là 0.5105, xuống dưới 0.05 từ step 22 và trung bình 10 step cuối là 0.0015. Loss chỉ đo việc đoán đúng token của quyết định khi các bước trước đã đúng sẵn (teacher forcing) trên dữ liệu train, nên nó không nói model có đi hết một episode nhiều bước trên task chưa thấy hay không; kết luận phải lấy từ bước 3.
-Khác script gốc: máy không train được bằng `steps/2_train.py` trong thời gian cho phép, nên tôi dùng `steps/2_train_fast.py` (cùng dữ liệu, cùng mask, cùng optimizer và lịch lr; phần prompt chung của các dòng trong một step chỉ tính một lần). Hai điểm lệch: mỗi step chỉ chứa dòng của một contract, và dropout của LoRA trên phần prompt chung lấy mẫu một lần mỗi step thay vì mỗi dòng.
+Khác script gốc: máy không train được bằng `steps/2_train.py` trong thời gian cho phép, nên tôi dùng `steps/2_train_fast.py` (cùng dữ liệu, cùng mask, cùng optimizer và lịch lr; phần prompt chung của các dòng trong một step chỉ tính một lần; `--selfcheck` trên 3 dòng thật cho loss 0.996202 so với 0.996201 và gradient lệch tương đối 1.91e-05, `results/train_fast_selfcheck.txt`). Hai điểm lệch: mỗi step chỉ chứa dòng của một contract, và dropout của LoRA trên phần prompt chung lấy mẫu một lần mỗi step thay vì mỗi dòng.
 
 ## 3 · Base vs adapted trên cùng dev task / benchmark item IDs (k = 3)
 
@@ -47,3 +47,13 @@ Bốn dòng chấm trên cùng 20 task dev đầu tiên, k = 3 (`results/export.
 
 ## 6 · Bonus
 **Export không gửi `enable_thinking=false`** (`--no-template-kwargs`, cùng 20 task, `results/bonus/no-template-kwargs-export.json`): pass^3 tụt 1.00 → 0.30 (f16) và 1.00 → 0.35 (Q4_K_M), không có lỗi nào được báo. Ở f16, 28/60 lần chạy kết thúc với "không có câu trả lời cuối", trong đó 21 lần dừng ngay lượt đầu sau đúng 160 token, tức chạm giới hạn token của một lượt. Cả 8 task cần từ 3 lượt trở lên đều 0/3; chỉ các task 2 lượt còn qua. Nguyên nhân: thiếu tham số này thì template mở chế độ thinking; gửi thử một lượt đầu của task A-0044 (`results/bonus/no-template-kwargs-probe.json`), model viết 145 token trong đó có 522 ký tự suy nghĩ trước khi gọi tool, so với 28 token khi có tham số. Adapter được train với prompt non-thinking, nên file GGUF không hỏng gì cả: chỉ cách gọi lệch với lúc train, và ngân sách token bị tiêu vào phần suy nghĩ.
+
+**Train cả hai contract** (`--contracts tool sql`: 1407 dòng, 176 step, 108.5 phút, cùng hyperparameter). pass^3 trên cùng 60 task / item, k = 3, file trong `results/bonus/`:
+
+| adapter | tool zero | SQL zero | SQL few | orders zero (không ai train) |
+|---|---|---|---|---|
+| base | 0.07 | 0.00 | 0.07 | 0.08 |
+| chỉ tool (`n21-lora`) | 1.00 | 0.00 | 0.28 | 0.08 |
+| tool + SQL (`n21-both`) | 0.77 | 0.88 | 0.73 | 0.10 |
+
+Khi SQL đã nằm trong dữ liệu train thì dòng SQL không còn là regression check, nó thành điểm của một contract được train (0.00 → 0.88). Regression lúc đó phải đo trên thứ không adapter nào được train: tôi dùng benchmark trích đơn hàng ra JSON (`examples/free/orders.jsonl`, 60 item, zero-shot). Ba model cho 0.08 / 0.08 / 0.10 và cả 180/180 câu trả lời của mỗi model vẫn đúng dạng JSON (`results/bonus/orders_check.json`), tức không thấy dấu hiệu hỏng. Giới hạn: base gần chạm sàn ở benchmark này (pass^1 0.14), nên nó chỉ bắt được kiểu hỏng nặng (adapter trả tool call thay vì JSON), không bắt được suy giảm nhỏ. Cái giá đo được rõ hơn nằm ở contract cũ: adapter chung chỉ đạt 0.77 trên tool so với 1.00 của adapter chỉ-tool, và 25/28 lần trượt rơi vào các task cần 4–5 lượt. Với một seed, tôi chưa tách được đó là do SQL chen vào hay do dao động giữa các lần train.
