@@ -1,0 +1,16 @@
+{
+ "base": {
+  "n_items": 60,
+  "k": 3,
+  "pass1": 0.1444,
+  "pass_k": 0.0833,
+  "valid_json_object": "180/180"
+ },
+ "adapters/n21-lora": {
+  "n_items": 60,
+  "k": 3,
+  "pass1": 0.15,
+  "pass_k": 0.0833,
+  "valid_json_object": "180/180"
+ }
+}
