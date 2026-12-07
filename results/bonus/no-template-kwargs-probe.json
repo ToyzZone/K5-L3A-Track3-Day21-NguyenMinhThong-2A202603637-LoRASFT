@@ -1,0 +1,24 @@
+{
+ "file": "n21-Q4_K_M.gguf",
+ "task_id": "A-0044",
+ "max_tokens": 160,
+ "temperature": 0,
+ "first_turn": {
+  "enable_thinking_false": {
+   "finish_reason": "tool_calls",
+   "completion_tokens": 28,
+   "content": "",
+   "n_tool_calls": 1,
+   "reasoning_chars": 0,
+   "reasoning_start": ""
+  },
+  "no_template_kwargs": {
+   "finish_reason": "tool_calls",
+   "completion_tokens": 145,
+   "content": "",
+   "n_tool_calls": 1,
+   "reasoning_chars": 522,
+   "reasoning_start": "Okay, let's see. The user mentioned that the shipment LX-0109 is damaged and needs a new vehicle assigned. First, I need to check if the shipment is still in tr"
+  }
+ }
+}
