@@ -57,3 +57,14 @@ Bốn dòng chấm trên cùng 20 task dev đầu tiên, k = 3 (`results/export.
 | tool + SQL (`n21-both`) | 0.77 | 0.88 | 0.73 | 0.10 |
 
 Khi SQL đã nằm trong dữ liệu train thì dòng SQL không còn là regression check, nó thành điểm của một contract được train (0.00 → 0.88). Regression lúc đó phải đo trên thứ không adapter nào được train: tôi dùng benchmark trích đơn hàng ra JSON (60 item đầu của `examples/free/orders.jsonl`, sinh lại được bằng `examples/free/make_orders.py`; zero-shot). Ba model cho 0.08 / 0.08 / 0.10 và cả 180/180 câu trả lời của mỗi model vẫn đúng dạng JSON (`results/bonus/orders_check.json`), tức không thấy dấu hiệu hỏng. Giới hạn: base gần chạm sàn ở benchmark này (pass^1 0.14), nên nó chỉ bắt được kiểu hỏng nặng (adapter trả tool call thay vì JSON), không bắt được suy giảm nhỏ. Cái giá đo được rõ hơn nằm ở contract cũ: adapter chung chỉ đạt 0.77 trên tool so với 1.00 của adapter chỉ-tool, và 25/28 lần trượt rơi vào các task cần 4–5 lượt. Với một seed, tôi chưa tách được đó là do SQL chen vào hay do dao động giữa các lần train.
+
+**`q_proj,v_proj` so với all-linear ở số tham số tương đương** (r = 70, α = 140 cho 10 035 200 tham số; all-linear r = 16 có 10 092 544). Vì thời gian, hai bản được so ở step 40 của cùng lịch 130 step: cùng dữ liệu, cùng thứ tự, cùng lr; bản all-linear là checkpoint step 40 của lần train chính. Cùng 60 task, k = 3 (`results/bonus/*-step40-*.json`, loss từ `train_meta`):
+
+| target | tham số | loss TB step 36–40 | tool zero pass^3 | SQL few pass^3 |
+|---|---|---|---|---|
+| all-linear, r = 16 | 10 092 544 | 0.0397 | 0.85 | 0.28 |
+| q_proj,v_proj, r = 70 | 10 035 200 | 0.0268 | 0.67 | 0.08 |
+
+Cùng số tham số và cùng số step, bản chỉ-attention thua 0.18 trên tool (11 task) dù loss train không cao hơn: thêm một lần loss không dự báo được pass^k. Hướng này khớp với "LoRA Without Regret": gắn LoRA vào mọi lớp, nhất là MLP, tốt hơn chỉ gắn vào attention, kể cả khi tăng rank cho bằng số tham số. Giới hạn: một seed, và đo ở 31% epoch chứ không phải cuối train, nên tôi tin hướng chứ chưa tin độ lớn của khoảng cách.
+
+Micro-sweep rank × learning rate: không làm (mỗi lần train trên máy này mất hơn 1.5 giờ).
