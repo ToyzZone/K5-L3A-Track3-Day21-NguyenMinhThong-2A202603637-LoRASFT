@@ -28,6 +28,7 @@ ap.add_argument("--limit", type=int)
 ap.add_argument("--port", type=int, default=8090, help="llama-server port (Colab already uses 8080)")
 ap.add_argument("--no-template-kwargs", action="store_true",
                 help="experiment: do NOT send enable_thinking=false to the server (what changes?)")
+ap.add_argument("--before", help="pre-export reference run (default results/adapted-<contract>-zero.json)")
 ap.add_argument("--bench", help="free track: re-run YOUR benchmark on the GGUF (same file as step 3)")
 ap.add_argument("--model", default="Qwen/Qwen3-0.6B", help="free track: the base model of the adapter")
 ap.add_argument("--scorer", default="exact")
@@ -60,7 +61,7 @@ if a.bench:      # free track
     before = json.loads((ROOT / "results" / "adapted-custom-zero.json").read_text())
 else:
     dev = [t for t in data.load_tasks() if t["split"] == "dev" and t["contract"] == a.contract][: a.limit or None]
-    before = json.loads((ROOT / "results" / f"adapted-{a.contract}-zero.json").read_text())
+    before = json.loads((ROOT / (a.before or f"results/adapted-{a.contract}-zero.json")).read_text())
 rows = [before | {"name": "adapted (HF, trước export)"}]
 gpu = 99 if platform.system() == "Darwin" or os.environ.get("N21_GPU_LAYERS") else 0
 for f in files:

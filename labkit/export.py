@@ -11,6 +11,7 @@ until the dev slice says otherwise.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import platform
@@ -101,9 +102,10 @@ def quantize(binary: str, src_gguf: Path, qtype: str) -> Path:
 class Server:
     """Context manager: start llama-server on a GGUF, wait until healthy, stop on exit."""
 
-    def __init__(self, binary: str, gguf: Path, port: int = 8090, ctx: int = 32768, gpu_layers: int | None = None):
+    def __init__(self, binary: str, gguf: Path, port: int = 8090, ctx: int = 32768, gpu_layers: int | None = None,
+                 slots: int = 4):
         # -np 4 slots share -c: 32768 / 4 = 8192 tokens per slot, enough for a 6-step episode
-        self.cmd = [binary, "-m", str(gguf), "--port", str(port), "--jinja", "-c", str(ctx), "-np", "4",
+        self.cmd = [binary, "-m", str(gguf), "--port", str(port), "--jinja", "-c", str(ctx), "-np", str(slots),
                     "--log-disable"]
         if gpu_layers is not None:
             self.cmd += ["-ngl", str(gpu_layers)]
@@ -133,6 +135,35 @@ class Server:
             self.proc.wait(10)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+
+
+@contextlib.contextmanager
+def gguf_backend(adapter: str | None = None, model_id: str = "Qwen/Qwen3-0.6B", port: int = 8090):
+    """A ServerBackend on the f16 GGUF of the base model (adapter=None) or of base + adapter.
+
+    For a machine where transformers is too slow to evaluate (an M1 without CUDA): llama-server on Metal scores
+    a dev run in minutes. Base and adapted take the same path, so the comparison stays fair; what it measures is
+    "the model as llama.cpp serves it", and step 4 still compares that against the transformers score.
+    """
+    from .generate import ServerBackend
+    name = Path(adapter).name if adapter else "base"
+    gguf = ROOT / "out" / f"{name}-f16.gguf"
+    if not gguf.exists():
+        gguf.parent.mkdir(exist_ok=True)
+        if adapter:
+            src_dir = merge(adapter, f"out/merged-{name}", model_id)
+        else:
+            from huggingface_hub import snapshot_download
+            src_dir = Path(snapshot_download(model_id))
+        convert(src_dir, gguf, fetch_converter())
+        if adapter:
+            shutil.rmtree(src_dir)       # 1.2 GB per adapter; the GGUF is what gets served
+    # 4096 tokens per slot is enough for zero and few-shot (1864-token prompt + 6 steps). The KV cache is
+    # allocated for the whole context (3.7 GB at the 32768 default), so on a 16 GB machine keep it small:
+    # N21_CTX=8192 N21_SLOTS=2 serves next to a training run.
+    ctx, slots = int(os.environ.get("N21_CTX", 16384)), int(os.environ.get("N21_SLOTS", 4))
+    with Server(llama_tools()["server"], gguf, port=port, ctx=ctx, gpu_layers=99, slots=slots) as srv:
+        yield ServerBackend(srv.url, label=gguf.name)
 
 
 def gguf_template(gguf: Path, src: Path) -> str | None:

@@ -19,12 +19,13 @@ Free track (your benchmark; see labkit/custom.py for the formats):
     python steps/3_compare.py --adapter adapters/my-lora --bench my_bench.py --regress none
 """
 import argparse
+import contextlib
 import gc
 import json
 
 from _common import ROOT, banner
 
-from labkit import data, evaluate
+from labkit import data, evaluate, export
 from labkit.generate import HFBackend
 
 ap = argparse.ArgumentParser()
@@ -36,6 +37,10 @@ ap.add_argument("--limit", type=int, help="first N dev tasks per contract")
 ap.add_argument("--many", action="store_true", help="also run many-shot (3 × examples): slower, longer prompts")
 ap.add_argument("--label", default="live", choices=["live", "recorded"])
 ap.add_argument("--batch", type=int, default=16)
+ap.add_argument("--backend", default="hf", choices=["hf", "gguf"],
+                help="gguf: serve base and adapter as f16 GGUF on llama-server (same path for both sides)")
+ap.add_argument("--phase", default="all", choices=["all", "base", "adapted"],
+                help="base: score only the base rows now; adapted: reuse those files and score the adapter")
 # free track
 ap.add_argument("--bench", help="free track: your benchmark (JSONL / .py / hf:…) → compare on it instead of LogiX")
 ap.add_argument("--data", help="free track: training data, for the base's few-shot examples (default data/custom/train.jsonl)")
@@ -51,26 +56,40 @@ if a.bench:
     _free_compare.run(a)
     raise SystemExit(0)
 
+
+
+def backend(adapter=None):
+    if a.backend == "gguf":
+        return export.gguf_backend(adapter)
+    return contextlib.nullcontext(HFBackend(adapter=str(ROOT / adapter) if adapter else None))
+
+
 other = "sql" if a.trained == "tool" else "tool"
 dev = [t for t in data.load_tasks() if t["split"] == "dev"]
 pick = lambda c: [t for t in dev if t["contract"] == c][: a.limit] if a.limit else [t for t in dev if t["contract"] == c]
 
-runs = []
-base = HFBackend()
-for mode in ["zero", "few"] + (["many"] if a.many else []):
-    runs.append(("base", a.trained, mode, base))
-runs.append(("base", other, "few", base))
+base_plan = [(a.trained, m) for m in ["zero", "few"] + (["many"] if a.many else [])] + [(other, "few")]
 results = []
-for who, c, mode, be in runs:
-    banner(f"{who} · {c} · {mode}")
-    r = evaluate.run(be, pick(c), c, mode=mode, k=a.k, temperature=a.temperature, batch_size=a.batch, label="live")
-    r["name"] = f"{who}-{c}-{mode}"
-    evaluate.save(r, r["name"])
-    results.append(r)
-# free the base model completely before loading the adapted one (runs/be still pointed at it)
-runs.clear()
-be = None
-del base
+if a.phase == "adapted":
+    # the base rows were scored earlier (--phase base, e.g. while the adapter was still training):
+    # reuse them only if they are comparable — same k, same temperature, same task IDs
+    for c, mode in base_plan:
+        r = json.loads((ROOT / "results" / f"base-{c}-{mode}.json").read_text(encoding="utf-8"))
+        assert (r["k"], r["temperature"], r["task_ids"]) == (a.k, a.temperature, sorted(t["task_id"] for t in pick(c))), \
+            f"base-{c}-{mode}.json was run with another k / temperature / --limit: rerun --phase base"
+        results.append(r)
+else:
+    with backend() as base:
+        for c, mode in base_plan:
+            banner(f"base · {c} · {mode}")
+            r = evaluate.run(base, pick(c), c, mode=mode, k=a.k, temperature=a.temperature, batch_size=a.batch, label="live")
+            r["name"] = f"base-{c}-{mode}"
+            evaluate.save(r, r["name"])
+            results.append(r)
+    del base        # free the base model completely before loading the adapted one
+if a.phase == "base":
+    print("\n" + evaluate.table(results))
+    raise SystemExit(0)
 gc.collect()
 try:
     import torch
@@ -79,16 +98,16 @@ try:
 except ImportError:
     pass
 
-adapted = HFBackend(adapter=str(ROOT / a.adapter))
-for c, mode in ((a.trained, "zero"), (other, "few")):
-    banner(f"adapted · {c} · {mode}")
-    r = evaluate.run(adapted, pick(c), c, mode=mode, k=a.k, temperature=a.temperature, batch_size=a.batch, label=a.label)
-    r["name"] = f"adapted-{c}-{mode}"
-    r["adapter"] = a.adapter
-    r["adapter_origin"] = "instructor" if a.label == "recorded" else "student"
-    r["evaluation"] = "live"
-    evaluate.save(r, r["name"])
-    results.append(r)
+with backend(a.adapter) as adapted:
+    for c, mode in ((a.trained, "zero"), (other, "few")):
+        banner(f"adapted · {c} · {mode}")
+        r = evaluate.run(adapted, pick(c), c, mode=mode, k=a.k, temperature=a.temperature, batch_size=a.batch, label=a.label)
+        r["name"] = f"adapted-{c}-{mode}"
+        r["adapter"] = a.adapter
+        r["adapter_origin"] = "instructor" if a.label == "recorded" else "student"
+        r["evaluation"] = "live"
+        evaluate.save(r, r["name"])
+        results.append(r)
 
 best = max((r for r in results if r["name"].startswith("base") and r["contract"] == a.trained), key=lambda r: r["pass_k"])
 ad = next(r for r in results if r["name"] == f"adapted-{a.trained}-zero")
