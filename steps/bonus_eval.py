@@ -29,6 +29,7 @@ ap.add_argument("--backend", default="hf", choices=["hf", "gguf"])
 ap.add_argument("--limit", type=int, help="first N of the step-3 task IDs (in data/tasks.jsonl order)")
 ap.add_argument("--bench", help="a benchmark no adapter was trained on (JSONL, scorer json)")
 ap.add_argument("--bench-limit", type=int, default=60)
+ap.add_argument("--batch", type=int, default=16, help="hf on a CPU: 4 keeps the KV cache of a batch near 1.4 GB")
 a = ap.parse_args()
 
 R = ROOT / "results"
@@ -48,7 +49,7 @@ with (export.gguf_backend(adapter) if a.backend == "gguf"
         tasks = [t for t in dev if t["contract"] == c and t["task_id"] in ids][: a.limit]
         assert a.limit or len(tasks) == len(ids), "bonus runs must cover the step-3 task IDs"
         banner(f"{a.name} · {c} · {mode}")
-        r = evaluate.run(be, tasks, c, mode=mode, k=k, temperature=temp)
+        r = evaluate.run(be, tasks, c, mode=mode, k=k, temperature=temp, batch_size=a.batch)
         out.append(r | {"name": f"{a.name}-{c}-{mode}", "adapter": a.adapter})
     if a.bench:
         bench = custom.Bench(a.bench, default_scorer="json")

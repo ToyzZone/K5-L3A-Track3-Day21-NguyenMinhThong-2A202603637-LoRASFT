@@ -66,7 +66,9 @@ rows = [before | {"name": "adapted (HF, trước export)"}]
 gpu = 99 if platform.system() == "Darwin" or os.environ.get("N21_GPU_LAYERS") else 0
 for f in files:
     banner(f"serve {f.name}")
-    with export.Server(tools["server"], f, port=a.port, gpu_layers=int(os.environ.get("N21_GPU_LAYERS", gpu))) as srv:
+    # N21_CTX: the KV cache is allocated for the whole context (3.7 GB at 32768), too much for a busy 16 GB Mac
+    with export.Server(tools["server"], f, port=a.port, gpu_layers=int(os.environ.get("N21_GPU_LAYERS", gpu)),
+                       ctx=int(os.environ.get("N21_CTX", 32768))) as srv:
         be = ServerBackend(srv.url, label=f.name)
         r = (custom.evaluate(be, bench, dev, mode="zero", k=a.k, max_new_tokens=a.max_new, label="live") if a.bench
              else evaluate.run(be, dev, a.contract, mode="zero", k=a.k, label="live"))

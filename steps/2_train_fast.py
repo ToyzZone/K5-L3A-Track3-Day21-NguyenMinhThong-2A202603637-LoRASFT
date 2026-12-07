@@ -131,6 +131,7 @@ ap.add_argument("--epochs", type=float, default=1.0)
 ap.add_argument("--target", default="all-linear")
 ap.add_argument("--out", default="adapters/n21-lora")
 ap.add_argument("--max-rows", type=int)
+ap.add_argument("--stop-at", type=int, help="stop after N steps of the unchanged schedule (compare with a step-N checkpoint)")
 ap.add_argument("--selfcheck", action="store_true", help="compare loss and gradient with the plain forward on 3 rows")
 a = ap.parse_args()
 
@@ -184,11 +185,13 @@ for i, rows in enumerate(steps_, 1):
         print(f"  step {i}/{len(steps_)}  loss {sum(x['loss'] for x in log[-5:]) / len(log[-5:]):.4f}  eta {eta / 60:.1f} min", flush=True)
     if i % 20 == 0:
         model.save_pretrained(out)                     # a crash late in the run keeps most of the work
+    if i == a.stop_at:
+        break
 wall = time.time() - t0
 model.save_pretrained(out)
 tok.save_pretrained(out)
 meta = {"config": asdict(cfg), "trainer": "steps/2_train_fast.py (shared prefix, one contract per step)",
         "device": {"device": "cpu", "precision": "fp32", "note": "Apple M1 CPU"}, "dataset": report,
-        "trainable_params": n_train, "total_params": n_all, "steps": len(steps_), "wall_s": round(wall, 1), "loss_log": log}
+        "trainable_params": n_train, "total_params": n_all, "steps": i, "schedule_steps": len(steps_), "wall_s": round(wall, 1), "loss_log": log}
 (out / "train_meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
 print(f"saved adapter → {out}  ({wall / 60:.1f} min) · rows {report['rows']} · supervised {report['supervised_share']:.1%} of tokens")
