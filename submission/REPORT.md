@@ -43,9 +43,9 @@ Bốn dòng chấm trên cùng 20 task dev đầu tiên, k = 3 (`results/export.
 - Task dev sinh từ cùng bộ sinh với train (cùng họ task, khác `task_id` và khác câu chữ), nên 1.00 là điểm trong phân phối; tôi chưa đo yêu cầu viết kiểu khác hay tool mới.
 - Bước 3 đo "model như llama.cpp phục vụ" chứ không phải transformers; điểm transformers chỉ có trên lát 20 task ở bước 4.
 - Base chỉ được thử ba prompt có sẵn của lab (zero, few, many); một prompt viết tay tốt hơn có thể thu hẹp khoảng cách. Run many chạy riêng sau bước 3 (`steps/bonus_eval.py`, llama-server 2 slot thay vì 4), cùng task, cùng k.
-- Kết quả SQL tăng chủ yếu nhờ format, và bài regression này chỉ có 60 task của một contract: nó không loại trừ việc adapter làm hỏng các khả năng khác của model.
+- Kết quả SQL tăng chủ yếu nhờ format, và bài regression này chỉ có 60 task của một contract: nó không loại trừ việc adapter làm hỏng các khả năng khác của model (mục 6 thêm một benchmark thứ ba, nhưng base gần chạm sàn ở đó).
 
-## 6 · Bonus
+## 6 · Bonus (ngoài phần 1 trang)
 **Export không gửi `enable_thinking=false`** (`--no-template-kwargs`, cùng 20 task, `results/bonus/no-template-kwargs-export.json`): pass^3 tụt 1.00 → 0.30 (f16) và 1.00 → 0.35 (Q4_K_M), không có lỗi nào được báo. Ở f16, 28/60 lần chạy kết thúc với "không có câu trả lời cuối", trong đó 21 lần dừng ngay lượt đầu sau đúng 160 token, tức chạm giới hạn token của một lượt. Cả 8 task cần từ 3 lượt trở lên đều 0/3; chỉ các task 2 lượt còn qua. Nguyên nhân: thiếu tham số này thì template mở chế độ thinking; gửi thử một lượt đầu của task A-0044 (`results/bonus/no-template-kwargs-probe.json`), model viết 145 token trong đó có 522 ký tự suy nghĩ trước khi gọi tool, so với 28 token khi có tham số. Adapter được train với prompt non-thinking, nên file GGUF không hỏng gì cả: chỉ cách gọi lệch với lúc train, và ngân sách token bị tiêu vào phần suy nghĩ.
 
 **Train cả hai contract** (`--contracts tool sql`: 1407 dòng, 176 step, 108.5 phút, cùng hyperparameter). pass^3 trên cùng 60 task / item, k = 3, file trong `results/bonus/`:
