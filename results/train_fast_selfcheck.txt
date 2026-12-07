@@ -1,4 +1,11 @@
+# python steps/2_train_fast.py --selfcheck   (all-linear, r=16)
 plain  loss 0.996202  38.2s
 shared loss 0.996201  19.2s  (prefix 883 tokens)
 gradient: cosine 1.000000 · relative difference 1.91e-05 · norm 15.7436
+OK: same loss, same gradient
+
+# python steps/2_train_fast.py --target q_proj,v_proj --r 70 --alpha 140 --selfcheck
+plain  loss 1.174064  62.7s
+shared loss 1.174065  18.4s  (prefix 883 tokens)
+gradient: cosine 1.000000 · relative difference 1.04e-05 · norm 27.9725
 OK: same loss, same gradient

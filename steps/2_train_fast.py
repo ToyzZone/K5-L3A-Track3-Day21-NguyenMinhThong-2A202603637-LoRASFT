@@ -90,7 +90,9 @@ def backward_shared(model, rows, seed=0):
         del h, loss, cache                   # drop this row's graph before the next row builds its own
     seeds = [t.grad for t in leaves]
     del leaves
-    torch.autograd.backward(prefix_kv(), grad_tensors=seeds)   # the prefix path, once
+    # the prefix path, once. With LoRA on q/v only, layer-0 keys are k_proj(frozen embeddings): constants, no graph.
+    kv, gr = zip(*[(t, g) for t, g in zip(prefix_kv(), seeds) if t.requires_grad])
+    torch.autograd.backward(kv, grad_tensors=gr)
     return total
 
 
